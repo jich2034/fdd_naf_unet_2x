@@ -153,6 +153,8 @@ class FFD_NAF_U_Net_SR_X2(nn.Module):
 
         # デコーダー進行（スキップ接続もシンプルに合流！）
         out = self.up(out)           # [B, 64, 32, 32]
+        if out.shape[2:] != s.shape[2:]:
+            out = F.interpolate(out, size=s.shape[2:], mode='bilinear', align_corners=False)
         out = torch.cat([out, s], dim=1) # [B, 128, 32, 32] ➔ 合流！
         out = self.dec_conv(out)     # チャンネル数を 64 に再圧縮
         out = self.dec(out)          
@@ -361,7 +363,7 @@ def worker_init_fn(worker_id):
 # 💾 4. 128px HDF5 直読み超高速Dataset (Cubic縮小・シングル劣化仕様)
 # =====================================================================
 class RealSRCleanPatchDataset(Dataset):
-    def __init__(self, clean_patch_dir, sf=2, lq_patchsize=64):
+    def __init__(self, clean_patch_dir, sf=2, lq_patchsize=72):
         self.sf = sf
         self.lq_patchsize = lq_patchsize
         self.gt_size = lq_patchsize * sf # 128
@@ -541,7 +543,7 @@ def main():
     """
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-    is_resume = False             # 途中から再開する場合は True にする
+    is_resume = True             # 途中から再開する場合は True にする
 
     upscale_factor = 2
 
@@ -562,11 +564,11 @@ def main():
     checkpoint_dir = "checkpoints"
     os.makedirs(checkpoint_dir, exist_ok=True)
 
-    checkpoint_path = os.path.join(checkpoint_dir, "naflk_unet_realSR_2x_df2k_latest.pth")
-    best_model_path = os.path.join(checkpoint_dir, "naflk_unet_realSR_2x_df2k_best.pth")
+    checkpoint_path = os.path.join(checkpoint_dir, "naflk_unet_realSR_2x_df2k36_latest.pth")
+    best_model_path = os.path.join(checkpoint_dir, "naflk_unet_realSR_2x_df2k36_best.pth")
 
     # DataLoaderの構築
-    dataset = RealSRCleanPatchDataset(clean_patch_dir="C:/DF2K_clean_patches_256")
+    dataset = RealSRCleanPatchDataset(clean_patch_dir="C:/DF2K_clean_patches_256_d128f64")
     sampler = WindowsSafeInfiniteRandomSampler(dataset)
     train_loader = DataLoader(
         dataset=dataset, batch_size=real_batch_size, sampler=sampler,
@@ -590,8 +592,8 @@ def main():
     # 🌟 【新設計】MultiStepLR 用のマイルストーン（アップデート回数基準）の作成
     # 80,000アップデートに対して、[6万歩, 8万歩] で落とします。
     milestones_iters = [
-        int(total_updates * 0.60),  # 60%  (60,000) ➔ （暗記ピーク）一気に 1/10（3e-5）へ急降下させ、過学習の壁を粉砕！
-        int(total_updates * 0.80)   # 80%  (80,000) ➔ さらに 1/10（3e-6）の超精密デバッグモードへ急降下
+        int(total_updates * 0.75),  # 60%  (60,000) ➔ （暗記ピーク）一気に 1/10（3e-5）へ急降下させ、過学習の壁を粉砕！
+        int(total_updates * 0.90)   # 80%  (80,000) ➔ さらに 1/10（3e-6）の超精密デバッグモードへ急降下
     ]
 
     # ベースとなるオプティマイザ（AdamW）
@@ -618,7 +620,7 @@ def main():
 
     if is_resume:
        # パターン1: 続きからの再開（モデル、オプティマイザ、スケジューラを最後に全ロード）
-       resume_path = os.path.join(checkpoint_dir, 'naflk_sr_df2k_e200.pth')
+       resume_path = checkpoint_path
        if os.path.exists(resume_path):
            print(f"🔄 中断データ(Resume)を検出しました。復元を開始します: {resume_path}")
            checkpoint = torch.load(resume_path, map_location=device)
@@ -633,7 +635,7 @@ def main():
            raise FileNotFoundError(f"❌ 再開用ファイル(resume_path)が見つかりません: {resume_path}")
 
     # 視覚化ツールの初期化
-    writer = SummaryWriter('runs/df2k')
+    writer = SummaryWriter('runs/df2k36')
     global_update_count = (start_epoch - 1) * updates_per_epoch
 
     # 訓練ループ本体
@@ -661,7 +663,7 @@ def main():
             # 1. 順伝播 ＆ 勾配累積のスケール補正
             output = model(img_lq)
 
-            if global_update_count >= milestones_iters[0]:
+            if global_update_count >= warmup_iters:
                 if not is_ssim_phase:
                     print(f"\n🚀 [⚡SSIM有効化] {global_update_count}itに到達。ここからSSIM Lossを投入しまします！")
                 is_ssim_phase = True
@@ -760,7 +762,7 @@ def main():
         }, checkpoint_path)
 
     # 最終モデルの保存
-    final_path = os.path.join(checkpoint_dir, f"naflk_sr_df2k_final.pth")
+    final_path = os.path.join(checkpoint_dir, f"naflk_sr_df2k36_final.pth")
     torch.save(model.state_dict(), final_path)
     print(f"✨ フェーズ完了！ 最終モデル保存先: {final_path}")
 
