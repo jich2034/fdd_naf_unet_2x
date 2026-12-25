@@ -360,45 +360,57 @@ def worker_init_fn(worker_id):
 # =====================================================================
 # 💾 4. 128px HDF5 直読み超高速Dataset (Cubic縮小・シングル劣化仕様)
 # =====================================================================
-class RealSRSubFolderDataset(Dataset):
-    def __init__(self, lq_dir, hq_dir):
-        self.img_paths_lq = []
-        self.img_paths_hq = []
+class RealSRCleanPatchDataset(Dataset):
+    def __init__(self, clean_patch_dir, sf=2, lq_patchsize=64):
+        self.sf = sf
+        self.lq_patchsize = lq_patchsize
+        self.gt_size = lq_patchsize * sf # 128
         
-        # サブフォルダ内も含めてすべての画像パスを再帰的に自動取得
-        for root, _, files in os.walk(lq_dir):
+        self.patch_paths = []
+        valid_extensions = ('.png', '.jpg', '.jpeg')
+        
+        # サブフォルダ内から256パッチのフルパスをすべて自動回収
+        for root, _, files in os.walk(clean_patch_dir):
             for file in files:
-                if file.lower().endswith(('.png', '.jpg', '.jpeg')):
-                    # LQの絶対パス
-                    lq_path = os.path.join(root, file)
-                    # 同じ構造のHQパスを逆算
-                    rel_path = os.path.relpath(lq_path, lq_dir)
-                    hq_path = os.path.join(hq_dir, rel_path)
+                if file.lower().endswith(valid_extensions):
+                    self.patch_paths.append(os.path.join(root, file))
                     
-                    if os.path.exists(hq_path):
-                        self.img_paths_lq.append(lq_path)
-                        self.img_paths_hq.append(hq_path)
-                        
-        # ペア順が狂わないようにソート
-        self.img_paths_lq.sort()
-        self.img_paths_hq.sort()
+        self.patch_paths.sort()
+        print(f"📦 [Dataset] {len(self.patch_paths)} 枚の綺麗な256パッチを認識しました。学習時にオンザフライでBSRGAN+劣化を適用します。")
 
     def __len__(self):
-        return len(self.img_paths_lq)
+        return len(self.patch_paths)
 
     def __getitem__(self, index):
-        img_lq = cv2.imread(self.img_paths_lq[index], cv2.IMREAD_COLOR)
-        img_hq = cv2.imread(self.img_paths_hq[index], cv2.IMREAD_COLOR)
-        
-        img_lq = cv2.cvtColor(img_lq, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
-        img_hq = cv2.cvtColor(img_hq, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
-        
-        # [H, W, C] -> [C, H, W]
-        img_lq = np.ascontiguousarray(img_lq.transpose(2, 0, 1))
-        img_hq = np.ascontiguousarray(img_hq.transpose(2, 0, 1))
-        
-        return torch.from_numpy(img_lq), torch.from_numpy(img_hq)
+        # 1. 256x256の超軽量な綺麗なパッチをディスクから一瞬でロード
+        img_clean = cv2.imread(self.patch_paths[index], cv2.IMREAD_COLOR)
+        img_clean = img_clean.astype(np.float32) / 255.0
 
+        # 2. 256画像に対して、BSRGAN+ の強力な劣化を「リアルタイム」に実行！
+        # 2周目、3周目の周回（エポック）時にも、毎回完全に違うノイズ・ボケが施されます
+        lq, hq = blindsr.degradation_bsrgan_plus(
+            img_clean, 
+            sf=self.sf, 
+            shuffle_prob=0.5, 
+            use_sharp=False, 
+            lq_patchsize=self.lq_patchsize,
+            isp_model=None
+        )
+
+        # 3. 幾何学的データオーグメンテーション（反転・回転）
+        if random.random() > 0.5:
+            lq, hq = np.ascontiguousarray(lq[:, ::-1, :]), np.ascontiguousarray(hq[:, ::-1, :])
+        if random.random() > 0.5:
+            lq, hq = np.ascontiguousarray(lq[::-1, :, :]), np.ascontiguousarray(hq[::-1, :, :])
+        rot_k = random.randint(0, 3)
+        if rot_k > 0:
+            lq, hq = np.ascontiguousarray(np.rot90(lq, rot_k)), np.ascontiguousarray(np.rot90(hq, rot_k))
+
+        # 4. [H, W, C] ➔ [C, H, W] へ軸の順番を入れ替え、かつRGB化して Tensor で出力
+        lq = cv2.cvtColor(lq, cv2.COLOR_BGR2RGB).transpose(2, 0, 1)
+        hq = cv2.cvtColor(hq, cv2.COLOR_BGR2RGB).transpose(2, 0, 1)
+        
+        return torch.from_numpy(np.ascontiguousarray(lq)), torch.from_numpy(np.ascontiguousarray(hq))
 
 # =====================================================================
 # 🔍 6. 128px版・倍率自動可変型 検証関数 (Kodak24生フォルダ直接読み込み対応)
@@ -420,7 +432,10 @@ def validate_model(model, img_paths, upscale_factor=2, device=torch.device('cuda
 
             # 1. 📏 オリジナルのサイズ取得（パディング前の純粋な正解サイズ）
             h_orig, w_orig, _ = img_gt_orig.shape
-
+            h_orig = h_orig - (h_orig % upscale_factor)
+            w_orig = w_orig - (w_orig % upscale_factor)
+            img_gt_orig = img_gt_orig[:h_orig, :w_orig, :]
+            
             # BGR ➔ RGB変換 ＆ [0.0 〜 1.0] 化
             img_gt_rgb = cv2.cvtColor(img_gt_orig, cv2.COLOR_BGR2RGB)
             img_gt_input = img_gt_rgb.astype(np.float32) / 255.0
@@ -535,18 +550,14 @@ def main():
     accumulation_steps = virtual_batch_size // real_batch_size
 
     updates_per_epoch = 100    # 1エポックあたりの重み更新回数を「100回」に固定
-    epochs = 800              # 総アップデート数 100,000回 (100回 × 1000エポック)
+    epochs = 1000              # 総アップデート数 100,000回 (100回 × 1000エポック)
     total_updates = epochs * updates_per_epoch
-    warmup_iters = 40 * updates_per_epoch       # 5,000回 (50エポック分)
+    warmup_iters = 50 * updates_per_epoch       # 5,000回 (50エポック分)
 
     base_lr = 3e-4
 
     lambda_L1 = 1.0
     lambda_ssim = .02
-
-    DATASET_DIR = "C:/DF2K_static_dataset"
-    LQ_DIR = os.path.join(DATASET_DIR, "train_LQ")
-    HQ_DIR = os.path.join(DATASET_DIR, "train_HQ")
 
     checkpoint_dir = "checkpoints"
     os.makedirs(checkpoint_dir, exist_ok=True)
@@ -555,7 +566,7 @@ def main():
     best_model_path = os.path.join(checkpoint_dir, "naflk_unet_realSR_2x_df2k_best.pth")
 
     # DataLoaderの構築
-    dataset = RealSRSubFolderDataset(lq_dir=LQ_DIR, hq_dir=HQ_DIR)
+    dataset = RealSRCleanPatchDataset(clean_patch_dir="C:/DF2K_clean_patches_256")
     sampler = WindowsSafeInfiniteRandomSampler(dataset)
     train_loader = DataLoader(
         dataset=dataset, batch_size=real_batch_size, sampler=sampler,
