@@ -153,8 +153,9 @@ class FFD_NAF_U_Net_SR_X2(nn.Module):
 
         # デコーダー進行（スキップ接続もシンプルに合流！）
         out = self.up(out)           # [B, 64, 32, 32]
-        if out.shape[2:] != s.shape[2:]:
-            out = F.interpolate(out, size=s.shape[2:], mode='bilinear', align_corners=False)
+        # if out.shape[2:] != s.shape[2:]:
+        #     out = F.interpolate(out, size=s.shape[2:], mode='bilinear', align_corners=False)
+        out = F.interpolate(out, size=s.shape[2:], mode='bilinear', align_corners=False)
         out = torch.cat([out, s], dim=1) # [B, 128, 32, 32] ➔ 合流！
         out = self.dec_conv(out)     # チャンネル数を 64 に再圧縮
         out = self.dec(out)          
