@@ -101,7 +101,7 @@ class FFD_NAF_U_Net_SR_X2(nn.Module):
         self.sf = 2  # 2倍超解像
         
         # 1. 2倍Unshuffleにより、入力の3ch画像は 3 * 2^2 = 12ch へ。
-        # 入力 64x64 ➔ 内部空間は圧縮した「32x32 (12ch)」からスタートします。
+        # 入力 72x72 ➔ 内部空間は圧縮した「36x36 (12ch)」からスタートします。
         self.unshuffle = nn.PixelUnshuffle(downscale_factor=self.sf)
         in_ch = in_channels * (self.sf ** 2) # 3 * 4 = 12ch
 
@@ -114,21 +114,21 @@ class FFD_NAF_U_Net_SR_X2(nn.Module):
             LayerNorm2d(features)
         )
 
-        # 1階層目 (解像度: 32x32、features=64、6連ブロック)
+        # 1階層目 (解像度: 36x36、features=64、6連ブロック)
         self.enc = nn.Sequential(*[LargeKernelBlock(features) for _ in range(6)])
-        self.down = Downsample(features) # 64ch ➔ 128ch (32x32 ➔ 16x16 へ縮小)
+        self.down = Downsample(features) # 64ch ➔ 128ch (36x36 ➔ 18x18 へ縮小)
 
-        # 最深ボトルネック（解像度: 16x16、最大チャンネル数: 128ch、4連ブロック）
+        # 最深ボトルネック（解像度: 18x18、最大チャンネル数: 128ch、4連ブロック）
         self.bottleneck = nn.Sequential(*[LargeKernelBlock(features * 2) for _ in range(4)])
 
-        # デコーダー階層 (解像度: 16 ➔ 32、128ch ➔ 64ch、6連ブロック)
+        # デコーダー階層 (解像度: 18 ➔ 36、128ch ➔ 64ch、6連ブロック)
         # 上がってきた out(64ch) + 合流する s(64ch) = 計128ch を、features*2 (128) で迎え撃ちます！
         self.up = nn.ConvTranspose2d(features * 2, features, kernel_size=2, stride=2, bias=True)
         self.dec_conv = nn.Conv2d(features * 2, features, kernel_size=1, bias=True)
         self.dec = nn.Sequential(*[LargeKernelBlock(features) for _ in range(6)])
 
         # テールの PixelShuffle の倍率を「4倍」にロック！
-        # 32x32 の最終特徴マップを 4倍 することで、32 × 4 ＝ ジャスト「128x128」のGTサイズへ復活！
+        # 36x36 の最終特徴マップを 4倍 することで、36 × 4 ＝ ジャスト「144x144」のGTサイズへ復活！
         # 必要な出力チャンネル数： 3ch * (4^2) = 48チャンネル
         self.tail = nn.Sequential(
             nn.Conv2d(features, features, kernel_size=3, padding=1, bias=True),
@@ -138,41 +138,35 @@ class FFD_NAF_U_Net_SR_X2(nn.Module):
         self.shuffle = nn.PixelShuffle(upscale_factor=4)
 
     def forward(self, x):
-        b, c, h, w = x.shape  # x: [B, 3, 64, 64]
+        b, c, h, w = x.shape  # x: [B, 3, 72, 72]
 
-        # 1. 劣化入力画像を 2倍Unshuffle ➔ [B, 12, 32, 32] へスマート圧縮
+        # 1. 劣化入力画像を 2倍Unshuffle ➔ [B, 12, 36, 36] へスマート圧縮
         x_unshuffled = self.unshuffle(x)
 
         # 2. 12ch のまま、ヘッドリレーへ突入！
-        s = self.head(x_unshuffled)  # [B, 64, 32, 32] へ整合完了！
+        s = self.head(x_unshuffled)  # [B, 64, 36, 36] へ整合完了！
         s = self.enc(s)              
-        out = self.down(s)          # [B, 128, 16, 16]
+        out = self.down(s)          # [B, 128, 18, 18]
 
         # 最深部
         out = self.bottleneck(out)   
 
         # デコーダー進行（スキップ接続もシンプルに合流！）
-        out = self.up(out)           # [B, 64, 32, 32]
-        # if out.shape[2:] != s.shape[2:]:
-        #     out = F.interpolate(out, size=s.shape[2:], mode='bilinear', align_corners=False)
-        out = F.interpolate(out, size=s.shape[2:], mode='bilinear', align_corners=False)
-        out = torch.cat([out, s], dim=1) # [B, 128, 32, 32] ➔ 合流！
-        out = self.dec_conv(out)     # チャンネル数を 64 に再圧縮
-        out = self.dec(out)          
+        out = self.up(out)           # [B, 64, 36, 36]
+        out = torch.cat([out, s], dim=1)
+        out = self.dec_conv(out)
+        out = self.dec(out)       
 
-        # 3. 出力層（4倍 PixelShuffle により、一気に 128x128 全面へ復元！）
-        out = self.tail(out)         
-        res_detail = self.shuffle(out) # [B, 3, 128, 128] ➔ 正解画像(GT)の 128x128 とシンクロ！
+        # 出力層（4倍 PixelShuffle により 2*H x 2*W へ復元）
+        out = self.tail(out)
+        res_detail = self.shuffle(out)
 
-        # 4. 【鉄壁のグローバルスキップ合流】
-        # AIが弾き出してくれた res_detail の本物の最終形状(H, W)を直接ターゲットに指定して
-        # 入力画像 x を bilinear 拡大させ、キャンバスの大きさを 同期させます！
-        target_h, target_w = res_detail.shape[2], res_detail.shape[3]
+        # グローバルスキップ（動的な shape 参照ではなく固定の 2倍拡大を使う）
         base_upscaled = F.interpolate(
-            x, 
-            size=(target_h, target_w), 
-            mode='bilinear', 
-            align_corners=False
+            x,
+            scale_factor=self.sf,
+            mode='bilinear',
+            align_corners=False,
         )
 
         return base_upscaled + res_detail
