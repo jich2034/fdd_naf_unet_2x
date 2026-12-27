@@ -1,3 +1,4 @@
+# Compare multiple-of-4 vs. multiple-of-16 reflect padding for FFD_NAF_U_Net_SR_X2.
 import numpy as np
 import onnxruntime as ort
 

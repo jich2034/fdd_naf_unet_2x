@@ -1,3 +1,4 @@
+# Run CPU super-resolution inference with ONNX Runtime for FFD_NAF_U_Net_SR_X2.
 import os
 import time
 import cv2

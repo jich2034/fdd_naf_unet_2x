@@ -1,3 +1,4 @@
+# Verify numerical consistency and CPU latency between ONNX Runtime and OpenVINO (2x).
 import time
 import numpy as np
 import onnxruntime as ort

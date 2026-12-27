@@ -159,3 +159,10 @@ python test_openvino_fixed_no_patch.py
 | `(1, 3, 80, 80)` | `(1, 3, 160, 160)` | `4.768372e-06` | `6.709888e-08` | `27.85 ms` | `21.98 ms` |
 | `(1, 3, 240, 240)` | `(1, 3, 480, 480)` | `1.019239e-05` | `6.269595e-08` | `244.70 ms` | `179.00 ms` |
 | `(1, 3, 256, 256)` | `(1, 3, 512, 512)` | `9.357929e-06` | `6.619639e-08` | `285.80 ms` | `227.11 ms` |
+
+## Pretrained ONNX Model
+
+Place `realSR_df2k_s72k7_naf_unet_2x.onnx` inside `2x/` before running verification or inference scripts.
+
+* **Google Drive (mirror)**: `https://drive.google.com/file/d/1XxBqGiWNe0sSNXdEHAuVcfmMZgWHtv3p/view?usp=sharing`
+* **SHA-256**: `b1c189de14bed5d2133d91be3e9733f25593aa3d8280f18899dbec4feb008629`

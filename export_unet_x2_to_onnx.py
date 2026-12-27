@@ -1,3 +1,4 @@
+# Export FFD_NAF_U_Net_SR_X2 (2x) PyTorch weights to ONNX (opset 14).
 import torch
 import os
 import torch.nn.functional as F
