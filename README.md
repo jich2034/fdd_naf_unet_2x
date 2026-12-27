@@ -119,7 +119,7 @@ Evaluated with `realSR_df2k_s72k7_naf_unet_2x.onnx` on `test/face_13.png` (outpu
 2x/
 |-- train_2x_real_sr.py                 # Model definition (FFD_NAF_U_Net_SR_X2)
 |-- verify_onnx_x2.py                   # PyTorch vs. ONNX Runtime numerical check
-|--compare_x2_padding.py               # Multiple-of-4 vs. multiple-of-16 padding comparison
+|-- compare_x2_padding.py               # Multiple-of-4 vs. multiple-of-16 padding comparison
 `-- verify_x2_onnx_openvino.py          # ONNX Runtime vs. OpenVINO CPU verification & timing
 ```
 
