@@ -18,7 +18,7 @@ Export and inference scripts for the PyTorch 2x super-resolution model (FFD_NAF_
 
 ## Architecture
 
-### OVERVIEW
+### FFD_NAF_U_Net_SR_X2
 ```mermaid
 flowchart TB
     classDef io fill:#f3f4f6,stroke:#4b5563,stroke-width:2px,color:#111827,font-weight:bold;
@@ -104,6 +104,14 @@ flowchart TB
 ```
 
 > `LN`: `LayerNorm2d` (implemented internally with `GroupNorm(num_groups=4)`).
+
+## Visual Comparison
+
+Evaluated with `realSR_df2k_s72k7_naf_unet_2x.onnx` on `test/face_13.png` (output size: `390 × 390`, PSNR: `33.93 dB` vs. Bicubic 2x).
+
+| Input (LQ) | Output (U-Net SR 2x, `390 × 390`) |
+| :---: | :---: |
+| <img src="test/face_13.png" alt="LQ face_13" width="320" /> | <img src="test/face_13_SR2x.png" alt="SR 2x face_13" width="320" /> |
 
 ## Directory Structure
 
