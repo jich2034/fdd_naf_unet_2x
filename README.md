@@ -109,12 +109,10 @@ flowchart TB
 
 ```text
 2x/
-├── train_2x_real_sr.py                 # Model definition (FFD_NAF_U_Net_SR_X2)
-├── verify_onnx_x2.py                   # PyTorch vs. ONNX Runtime numerical check
-├── compare_x2_padding.py               # Multiple-of-4 vs. multiple-of-16 padding comparison
-├── verify_x2_onnx_openvino.py          # ONNX Runtime vs. OpenVINO CPU verification & timing
-├── checkpoints/                        # Trained weights (ignored by Git)
-└── realSR_df2k_s72k7_naf_unet_2x.onnx  # Exported ONNX model (opset 14)
+|-- train_2x_real_sr.py                 # Model definition (FFD_NAF_U_Net_SR_X2)
+|-- verify_onnx_x2.py                   # PyTorch vs. ONNX Runtime numerical check
+|--compare_x2_padding.py               # Multiple-of-4 vs. multiple-of-16 padding comparison
+`-- verify_x2_onnx_openvino.py          # ONNX Runtime vs. OpenVINO CPU verification & timing
 ```
 
 ## Setup
