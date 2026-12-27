@@ -172,5 +172,17 @@ python test_openvino_fixed_no_patch.py
 
 Place `realSR_df2k_s72k7_naf_unet_2x.onnx` inside `2x/` before running verification or inference scripts.
 
-* **Google Drive (mirror)**: `https://drive.google.com/file/d/1XxBqGiWNe0sSNXdEHAuVcfmMZgWHtv3p/view?usp=sharing`
+* **Google Drive **: `https://drive.google.com/file/d/1XxBqGiWNe0sSNXdEHAuVcfmMZgWHtv3p/view?usp=sharing`
 * **SHA-256**: `b1c189de14bed5d2133d91be3e9733f25593aa3d8280f18899dbec4feb008629`
+
+## License
+
+* **Repository code**: Licensed under the MIT License (see `LICENSE`). Training checkpoints (`.pth`, `.ckpt`) are not distributed in this repository.
+* **Published ONNX models (`.onnx`)**: Trained on `DIV2K` and `Flickr2K`. Because `DIV2K` is restricted to **academic research purposes only**, please use the published `.onnx` models for academic research and non-commercial purposes only, in accordance with both datasets' terms.
+* **Dataset (`DIV2K`)**: Not included in this repository. Made available for **academic research purposes only**; copyright for all images belongs to their original owners. Users must obtain the dataset separately from the official distribution page and follow its terms.
+* **Dataset (`Flickr2K`)**: Not included in this repository. Images were collected via the Flickr API, and copyright belongs to their original owners. Users must obtain the dataset separately from the official distribution page (`LimBee/NTIRE2017`) and comply with its terms.
+
+## References
+
+* Eirikur Agustsson and Radu Timofte, *"NTIRE 2017 Challenge on Single Image Super-Resolution: Dataset and Study,"* CVPR Workshops 2017 (DIV2K).
+* Bee Lim, Sanghyun Son, Heewon Kim, Seungjun Nah, and Kyoung Mu Lee, *"Enhanced Deep Residual Networks for Single Image Super-Resolution,"* CVPR Workshops 2017 (Flickr2K).
