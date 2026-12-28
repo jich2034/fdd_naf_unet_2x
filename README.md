@@ -10,7 +10,9 @@ Export and inference scripts for the PyTorch 2x super-resolution model (FFD_NAF_
 | Scale factor | `2x` (e.g., `72x72` -> `144x144`) |
 | Stem / Tail | `PixelUnshuffle (×2)` (`12×36×36`) / `PixelShuffle (×4)` (`3×144×144`) |
 | Bottleneck channels | `128` (`128×18×18` for a `72×72` input) |
+| Blocks per stage | `6` (encoder) / `4` (bottleneck) / `6` (decoder) `LargeKernelBlock`s |
 | Depthwise kernel size | `k=7` in `LargeKernelBlock` |
+| Normalization / Gating | `GroupNorm(num_groups=4)` (`LayerNorm2d`) + `SimpleGate` + Channel Attention |
 | Input / Output range | `float32`, `[0.0, 1.0]` (`torch.clamp` exported as ONNX `Clip`) |
 | Input / Output names | `input_img` / `output_img` (`NCHW`, dynamic `batch_size`, height, width) |
 | ONNX opset | `14` (`do_constant_folding=True`) |
@@ -186,3 +188,5 @@ Place `realSR_df2k_s72k7_naf_unet_2x.onnx` inside `2x/` before running verificat
 
 * Eirikur Agustsson and Radu Timofte, *"NTIRE 2017 Challenge on Single Image Super-Resolution: Dataset and Study,"* CVPR Workshops 2017 (DIV2K).
 * Bee Lim, Sanghyun Son, Heewon Kim, Seungjun Nah, and Kyoung Mu Lee, *"Enhanced Deep Residual Networks for Single Image Super-Resolution,"* CVPR Workshops 2017 (Flickr2K).
+* Liangyu Chen, Xiaojie Chu, Xiangyu Zhang, and Jian Sun, *"Simple Baselines for Image Restoration,"* ECCV 2022 (NAFNet, conceptual inspiration for `SimpleGate` and channel attention).
+* Olaf Ronneberger, Philipp Fischer, and Thomas Brox, *"U-Net: Convolutional Networks for Biomedical Image Segmentation,"* MICCAI 2015 (U-Net).
